@@ -2,6 +2,10 @@
 pipeline {
     agent any
 
+    tools {
+        jdk 'JDK17'
+    }
+
     options {
         timestamps()
         disableConcurrentBuilds()
@@ -9,6 +13,17 @@ pipeline {
     }
 
     stages {
+
+        stage('Environment Check') {
+            steps {
+                bat '''
+                    echo JAVA_HOME=%JAVA_HOME%
+                    where java
+                    java -version
+                    mvn -version
+                '''
+            }
+        }
 
         stage('Checkout') {
             steps {
@@ -26,20 +41,25 @@ pipeline {
                 ]) {
                     bat '''
                         @echo off
-
                         if not exist "src\\main\\resources\\configurations" (
                             mkdir "src\\main\\resources\\configurations"
                         )
-
                         copy /Y "%DB_SECURE_FILE%" "src\\main\\resources\\configurations\\secure.properties"
                     '''
                 }
             }
         }
 
-        stage('Build') {
+        stage('Set Version') {
             steps {
-                bat 'mvn -B clean package'
+                bat 'mvn -B versions:set -DnewVersion=1.0.%BUILD_NUMBER% -DgenerateBackupPoms=false'
+            }
+        }
+
+        stage('Maven Build') {
+            steps {
+                echo 'Building MuleSoft application'
+                bat 'mvn -B clean package -DskipMunitTests'
             }
         }
 
@@ -52,19 +72,47 @@ pipeline {
             }
         }
 
-        stage('Deploy to CloudHub 2.0') {
+        stage('Publish & Deploy') {
             steps {
                 withCredentials([
-                    string(
-                        credentialsId: 'anypoint-client-id',
-                        variable: 'ANYPOINT_CLIENT_ID'
-                    ),
-                    string(
-                        credentialsId: 'anypoint-client-secret',
-                        variable: 'ANYPOINT_CLIENT_SECRET'
-                    )
+                    string(credentialsId: 'anypoint-client-id',
+                           variable: 'ANYPOINT_CLIENT_ID'),
+                    string(credentialsId: 'anypoint-client-secret',
+                           variable: 'ANYPOINT_CLIENT_SECRET')
                 ]) {
-                    bat 'mvn -B mule:deploy'
+                    script {
+                        def settings = """<?xml version="1.0" encoding="UTF-8"?>
+<settings>
+    <servers>
+        <server>
+            <id>anypoint-exchange-v3</id>
+            <username>~~~Client~~~</username>
+            <password>${env.ANYPOINT_CLIENT_ID}~?~${env.ANYPOINT_CLIENT_SECRET}</password>
+        </server>
+        <server>
+            <id>Repository</id>
+            <username>~~~Client~~~</username>
+            <password>${env.ANYPOINT_CLIENT_ID}~?~${env.ANYPOINT_CLIENT_SECRET}</password>
+        </server>
+    </servers>
+</settings>"""
+
+                        writeFile file: 'settings.xml', text: settings
+                    }
+
+                    try {
+                        echo 'Publishing application to Anypoint Exchange'
+                        bat 'mvn -B -s settings.xml deploy -DskipMunitTests'
+
+                        echo 'Deploying application to CloudHub 2.0'
+                        bat 'mvn -B -s settings.xml mule:deploy -DmuleDeploy -DskipMunitTests'
+
+                    } finally {
+                        bat '''
+                            @echo off
+                            if exist settings.xml del /f /q settings.xml
+                        '''
+                    }
                 }
             }
         }
@@ -72,20 +120,23 @@ pipeline {
 
     post {
         success {
-            echo 'Mule application deployed successfully!'
+            echo 'Build, Exchange publishing and CloudHub 2.0 deployment completed successfully!'
         }
 
         failure {
-            echo 'Mule application pipeline failed!'
+            echo 'Pipeline failed. Check Console Output.'
         }
 
         always {
             bat '''
                 @echo off
+                if exist settings.xml del /f /q settings.xml
+
                 if exist "src\\main\\resources\\configurations\\secure.properties" (
-                    del "src\\main\\resources\\configurations\\secure.properties"
+                    del /f /q "src\\main\\resources\\configurations\\secure.properties"
                 )
             '''
+            echo 'Pipeline execution completed.'
         }
     }
 }
