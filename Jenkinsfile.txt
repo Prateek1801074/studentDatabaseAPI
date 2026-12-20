@@ -14,6 +14,7 @@ pipeline {
 
     stages {
 
+        // 1. Check Java and Maven environment
         stage('Environment Check') {
             steps {
                 bat '''
@@ -25,12 +26,14 @@ pipeline {
             }
         }
 
+        // 2. Checkout source code from GitHub
         stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
+        // 3. Fetch secure database properties from Jenkins
         stage('Get Secure Properties') {
             steps {
                 withCredentials([
@@ -41,28 +44,34 @@ pipeline {
                 ]) {
                     bat '''
                         @echo off
+
                         if not exist "src\\main\\resources\\configurations" (
                             mkdir "src\\main\\resources\\configurations"
                         )
+
                         copy /Y "%DB_SECURE_FILE%" "src\\main\\resources\\configurations\\secure.properties"
                     '''
                 }
             }
         }
 
+        // 4. Update application version using Jenkins build number
         stage('Set Version') {
             steps {
                 bat 'mvn -B versions:set -DnewVersion=1.0.%BUILD_NUMBER% -DgenerateBackupPoms=false'
             }
         }
 
+        // 5. Build MuleSoft application
         stage('Maven Build') {
             steps {
                 echo 'Building MuleSoft application'
+
                 bat 'mvn -B clean package -DskipMunitTests'
             }
         }
 
+        // 6. Archive generated Mule application JAR
         stage('Archive Artifact') {
             steps {
                 archiveArtifacts(
@@ -72,15 +81,25 @@ pipeline {
             }
         }
 
+        // 7. Publish to Exchange and deploy to CloudHub 2.0
         stage('Publish & Deploy') {
             steps {
                 withCredentials([
-                    string(credentialsId: 'anypoint-client-id',
-                           variable: 'ANYPOINT_CLIENT_ID'),
-                    string(credentialsId: 'anypoint-client-secret',
-                           variable: 'ANYPOINT_CLIENT_SECRET')
+                    string(
+                        credentialsId: 'anypoint-client-id',
+                        variable: 'ANYPOINT_CLIENT_ID'
+                    ),
+
+                    string(
+                        credentialsId: 'anypoint-client-secret',
+                        variable: 'ANYPOINT_CLIENT_SECRET'
+                    )
                 ]) {
+
                     script {
+
+                        // Generate temporary Maven settings.xml
+
                         def settings = """<?xml version="1.0" encoding="UTF-8"?>
 <settings>
     <servers>
@@ -89,6 +108,7 @@ pipeline {
             <username>~~~Client~~~</username>
             <password>${env.ANYPOINT_CLIENT_ID}~?~${env.ANYPOINT_CLIENT_SECRET}</password>
         </server>
+
         <server>
             <id>Repository</id>
             <username>~~~Client~~~</username>
@@ -97,45 +117,70 @@ pipeline {
     </servers>
 </settings>"""
 
-                        writeFile file: 'settings.xml', text: settings
-                    }
+                        writeFile(
+                            file: 'settings.xml',
+                            text: settings
+                        )
 
-                    try {
-                        echo 'Publishing application to Anypoint Exchange'
-                        bat 'mvn -B -s settings.xml deploy -DskipMunitTests'
+                        try {
 
-                        echo 'Deploying application to CloudHub 2.0'
-                        bat 'mvn -B -s settings.xml mule:deploy -DmuleDeploy -DskipMunitTests'
+                            // Publish application to Anypoint Exchange
 
-                    } finally {
-                        bat '''
-                            @echo off
-                            if exist settings.xml del /f /q settings.xml
-                        '''
+                            echo 'Publishing application to Anypoint Exchange'
+
+                            bat 'mvn -B -s settings.xml deploy -DskipMunitTests'
+
+                            // Deploy application to CloudHub 2.0
+
+                            echo 'Deploying application to CloudHub 2.0'
+
+                            bat 'mvn -B -s settings.xml mule:deploy -DmuleDeploy -DskipMunitTests'
+
+                        } finally {
+
+                            // Delete temporary Maven credentials file
+
+                            bat '''
+                                @echo off
+
+                                if exist settings.xml (
+                                    del /f /q settings.xml
+                                )
+                            '''
+                        }
                     }
                 }
             }
         }
     }
 
+    // Post-build actions
     post {
+
         success {
             echo 'Build, Exchange publishing and CloudHub 2.0 deployment completed successfully!'
         }
 
         failure {
-            echo 'Pipeline failed. Check Console Output.'
+            echo 'Pipeline failed. Check Console Output for the error.'
         }
 
         always {
+
+            // Clean sensitive files from Jenkins workspace
+
             bat '''
                 @echo off
-                if exist settings.xml del /f /q settings.xml
+
+                if exist settings.xml (
+                    del /f /q settings.xml
+                )
 
                 if exist "src\\main\\resources\\configurations\\secure.properties" (
                     del /f /q "src\\main\\resources\\configurations\\secure.properties"
                 )
             '''
+
             echo 'Pipeline execution completed.'
         }
     }
