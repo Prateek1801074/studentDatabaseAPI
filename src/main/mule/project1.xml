@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway" xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="78290b82-7285-46b8-810b-4fb5b469350d" >
+		<http:listener-connection host="localhost" port="8081" />
+	</http:listener-config>
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="0da33d41-a99c-4806-ad8a-f9ecaee8e16f" >
+		<db:my-sql-connection host="${db.host}" port="${secure::db.port}" user="${db.user}" password="${secure::db.password}" database="${db.database}" />
+	</db:config>
+	<configuration-properties doc:name="Configuration properties" doc:id="932a53b2-ebea-4b62-94b3-96df728ef88e" file="configurations\application.properties" />
+	<secure-properties:config name="Secure_Properties_Config" doc:name="Secure Properties Config" doc:id="4e6ea4ab-ad06-410b-a79c-e507c1ea7a4f" file="configurations\secure.properties" key="mule12345898958963695555" />
+	<api-gateway:autodiscovery apiId="21379079" ignoreBasePath="true" doc:name="API Autodiscovery" doc:id="581c9eee-2f47-4f7a-8d69-1927ad68b679" flowRef="project1Flow" />
+	<flow name="project1Flow" doc:id="b31664a1-4854-4e23-816d-14c8ad4d0ef7" >
+		<http:listener doc:name="Listener" doc:id="613bc8b4-2292-4555-b5e2-62341e378dce" config-ref="HTTP_Listener_config" path="/database"/>
+		<db:select doc:name="Select query" doc:id="9559cf37-2793-420c-ad1e-a5797db9f5d1" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT * FROM students;]]></db:sql>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="a6ff04b3-8da4-48af-819d-baa33a7d488e" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+	<flow name="project1Flow1" doc:id="5f4227c6-f05f-4d6f-a1a3-48d04f92d4d1" >
+		<http:listener doc:name="Listener" doc:id="ca98bc18-6bca-495d-844e-da5ebac22076" config-ref="HTTP_Listener_config" path="/database/insert"/>
+		<db:insert doc:name="Insert" doc:id="1e480179-690e-49d6-995a-2c86ebeff53f" config-ref="Database_Config">
+			<db:sql ><![CDATA[INSERT INTO students (name, age, email)
+VALUES ('Emma Wilson', 21, 'emma@example.com');]]></db:sql>
+		</db:insert>
+		<ee:transform doc:name="Transform Message" doc:id="c94b9cee-5b08-464b-ac21-a11623c97eb5" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+</mule>
