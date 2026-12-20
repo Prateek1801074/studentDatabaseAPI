@@ -16,9 +16,30 @@ pipeline {
             }
         }
 
+        stage('Get Secure Properties') {
+            steps {
+                withCredentials([
+                    file(
+                        credentialsId: 'db-secure-properties',
+                        variable: 'DB_SECURE_FILE'
+                    )
+                ]) {
+                    bat '''
+                        @echo off
+
+                        if not exist "src\\main\\resources\\configurations" (
+                            mkdir "src\\main\\resources\\configurations"
+                        )
+
+                        copy /Y "%DB_SECURE_FILE%" "src\\main\\resources\\configurations\\secure.properties"
+                    '''
+                }
+            }
+        }
+
         stage('Build') {
             steps {
-                bat 'mvn clean package'
+                bat 'mvn -B clean package'
             }
         }
 
@@ -30,15 +51,41 @@ pipeline {
                 )
             }
         }
+
+        stage('Deploy to CloudHub 2.0') {
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'anypoint-client-id',
+                        variable: 'ANYPOINT_CLIENT_ID'
+                    ),
+                    string(
+                        credentialsId: 'anypoint-client-secret',
+                        variable: 'ANYPOINT_CLIENT_SECRET'
+                    )
+                ]) {
+                    bat 'mvn -B mule:deploy'
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'Mule application build successful!'
+            echo 'Mule application deployed successfully!'
         }
 
         failure {
-            echo 'Mule application build failed!'
+            echo 'Mule application pipeline failed!'
+        }
+
+        always {
+            bat '''
+                @echo off
+                if exist "src\\main\\resources\\configurations\\secure.properties" (
+                    del "src\\main\\resources\\configurations\\secure.properties"
+                )
+            '''
         }
     }
 }
