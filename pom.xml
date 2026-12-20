@@ -17,7 +17,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <app.runtime>4.11.0</app.runtime>
+        <app.runtime>4.13.2</app.runtime>
         <mule.maven.plugin.version>4.7.0</mule.maven.plugin.version>
     </properties>
 
@@ -65,9 +65,9 @@
 
                         <target>Cloudhub-US-East-2</target>
 
-                        <muleVersion>4.11.0</muleVersion>
+                        <muleVersion>4.13.2:17e</muleVersion>
                         <javaVersion>17</javaVersion>
-                        <releaseChannel>LTS</releaseChannel>
+                        <releaseChannel>EDGE</releaseChannel>
 
                         <applicationName>student-database-api</applicationName>
 
